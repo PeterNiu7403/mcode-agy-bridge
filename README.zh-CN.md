@@ -1,71 +1,121 @@
-# mcode-agy-bridge
+<div align="center">
 
-[English](./README.md)
+<img src="./assets/hero-banner.png" alt="mcode-agy-bridge — MiniMax Code 原生级 Antigravity (agy) 桥接与 UI 插件" width="100%" />
 
-**面向 [MiniMax Code](https://github.com/MiniMax-AI/minimax-code) 的 Google Antigravity CLI（`agy acp`）原生级桥接服务 + MCP 实时工具镜像 + 官方 UI 扩展插件。**
+<h1>mcode-agy-bridge</h1>
 
-零第三方运行时依赖（纯 Node.js ≥ 20 标准库），无需修改 `MiniMax Code.app`。
+<p>
+  <strong>让 Google Antigravity CLI（<code>agy acp</code>）在 MiniMax Code 中拥有媲美原生模型的实时 Agent 体验。</strong><br/>
+  实时工具调用信息流 · 9ms 预热共享守护进程 · 官方 UI 扩展插件 · 零第三方依赖。
+</p>
+
+<p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20" />
+  <img src="https://img.shields.io/badge/%E7%AC%AC%E4%B8%89%E6%96%B9%E4%BE%9D%E8%B5%96-0-06B6D4?style=flat-square" alt="零依赖" />
+  <img src="https://img.shields.io/badge/%E6%96%B0%E5%BB%BA%E4%BC%9A%E8%AF%9D-9ms%20(169%C3%97)-8B5CF6?style=flat-square" alt="9ms 热启会话" />
+  <img src="https://img.shields.io/badge/MiniMax%20Code-%E6%8F%92%E4%BB%B6%20%2B%20MCP-10B981?style=flat-square" alt="MiniMax Code 插件" />
+</p>
+
+<p>
+  <a href="./README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+</div>
 
 ---
 
-## 项目背景
+## 为什么做这个项目？
 
-MiniMax Code 通过无状态 OpenAI 兼容 HTTP 协议对接自定义模型，而 Google Antigravity CLI（`agy`）是有状态的本地 **Agent Client Protocol（ACP）** 代理（`agy acp`）。如果只做普通 HTTP 代理，MiniMax Code 在 `agy` 执行期间只会一直显示转圈计时，看不到文件读取、命令执行、代码 Diff 与思考进展。
+MiniMax Code 通过无状态 OpenAI HTTP 协议对接自定义模型，而 Google Antigravity CLI（`agy`）是有状态的本地 **Agent Client Protocol（ACP）** 代理。用普通代理接入后，MiniMax Code 在漫长的 Agent 执行过程中只会干等转圈计时，完全看不到读文件、跑命令、改代码 Diff 与思考节奏。
 
-`mcode-agy-bridge` 通过三层协同还原接近原生的 Agent 工作流体验：
+**`mcode-agy-bridge` 无需修改 `MiniMax Code.app`，通过三层协同还原原生级 Agent 工作流体验：**
 
-```text
-MiniMax Code Desktop
-  ├─ POST /v1/chat/completions ──► mcode-agy-bridge（OpenAI SSE 中继 + 预热共享 `agy acp` 常驻进程）
-  ├─ POST /mcp (tools/call)    ◄── 实时镜像 `agy` 工具调用与状态更新（绝不本地重复执行）
-  └─ plugin/agy-activity-ui    ──► 渲染原生风格图标、运行中动画、+N -M Diff、错误码与中文分组摘要
+| 体验维度 | 普通 OpenAI 代理 | `mcode-agy-bridge` (`v1.3.0`) |
+| --- | --- | --- |
+| **Agent 进行时展示** | 一直转圈计时，直到最后才出答案 | 实时展示文件读取、命令执行、编辑 Diff、网页搜索、状态动画与中文分组摘要 |
+| **新建会话启动速度** | 每次冷启进程 ~1,523ms，单会话 ~300MB 内存 | **~9ms**（预热共享 `agy acp` 守护进程，**提速 169×**，多会话共享 1 份内存） |
+| **并行工具合批与执行** | 隐藏或串行 | **12ms** 并行合批镜像，绝不在本地重复执行命令或文件写入 |
+| **TPS 与上下文进度条** | 不显示 / 异常过滤 / 多步叠加虚高 | 分步增量上报精确 TPS + 锚定 `usage_update.used` 真实上下文占用 |
+| **步骤间思考摘要** | 过程断层，无阶段说明 | 工具批次前自动提取精炼引用摘要（`> …`） |
+| **`agy` CLI 全功能打通** | 仅纯文本对话 | 8 基础模型 / 23 思考深度、**Plan Mode 自动联动**、多模态输入输出、多目录挂载与 **123 个 `agy` 命令** |
+
+---
+
+## 架构一览
+
+```mermaid
+flowchart LR
+    MC["MiniMax Code 客户端"]
+    BR["mcode-agy-bridge<br/>(127.0.0.1:18765)<br/>OpenAI SSE + /mcp 镜像"]
+    DAEMON["预热共享 `agy acp` 守护进程<br/>(按 sessionId 多路复用)"]
+    UI["agy-activity-ui 官方 UI 插件<br/>(tool-use & tool-group 扩展)"]
+
+    MC -- "POST /v1/chat/completions (SSE)" --> BR
+    BR -- "JSON-RPC stdio (ACP)" --> DAEMON
+    DAEMON -- "tool_call / update / plan / usage" --> BR
+    BR -- "delta.tool_calls (mcp__agy__*)" --> MC
+    MC -- "POST /mcp tools/call (等待真实完成)" --> BR
+    MC -. "ui.render (限定 server: agy)" .-> UI
 ```
 
-## 核心特性
+- **零重复执行**：全部工具由 `agy` 在 ACP 内实际执行，`/mcp` 仅做实时状态镜像与结果透传。
+- **原生级 UI 扩展（`plugin/agy-activity-ui`）**：基于 MiniMax Code 官方扩展点，严格限定 `server: "agy"`，对 MiniMax M4、DeepSeek、Codex 等其他模型与已有 MCP 服务零影响。
+- **并发故障隔离**：共享守护进程中若单会话取消超时，仅关闭该会话（`session/close`），不中断其他并发对话。
 
-- **预热共享 ACP 守护进程（新建会话提速 ~169×）**
-  - 启动时预热单个 `agy acp` 进程，按 `sessionId` 多路复用所有并发会话：新建会话从 ~1.5s 降至 **~9ms**，内存从 $N \times 300\text{MB}$ 降为 1 份；单会话取消超时仅隔离关闭该会话，不影响其他并发对话。
-- **零重复执行的实时工具镜像（`/mcp`）**
-  - 所有工具仍由 `agy` 在 ACP 内执行；`tool-relay.mjs` 以 `12ms / 40ms` 高速合批并行工具调用，通过 OpenAI `delta.tool_calls` 推给 MiniMax Code，并在 `/mcp` 挂起等待真实 `tool_call_update` 完成后返回结果。
-  - 自动识别非零 shell `exit_code` 并标红失败、剥离 exit-0 样板头、计算编辑增删行数。
-- **原生风格 MiniMax Code UI 扩展（`plugin/agy-activity-ui`）**
-  - 基于 MiniMax Code 官方 `ui.render`（`tool-use` + `tool-group`）扩展机制，严格限定 `server: "agy"`，对其他模型和 MCP 服务零影响。
-  - 支持分类图标、运行态 Spinner、可展开代码/Diff/步骤清单面板与中文去重分组摘要（如 `编辑 2 个文件，查看 4 个文件，执行 3 条命令`）。
-- **准确的 TPS、上下文窗口占用与思考摘要**
-  - 每个 SSE leg 增量上报 `completion_tokens`（TPS 实时准确），`prompt_tokens` 锚定 `usage_update.used`（真实上下文占用不虚高）。
-  - 当 `agy` 在工具调用前只输出思考块而无过渡正文时，自动提取精炼引用摘要（`> …`）呈现在工具批次前。
-- **`agy` CLI 全功能完整打通**
-  - 完整支持 8 个基础模型 × 23 种 `model + thought_level` 组合，会话内热切模型保留上下文。
-  - **Plan Mode 自动联动**：检测 MiniMax Code `ExitPlanMode` 工具，自动切换 `agy` 到 `plan` 模式，退出后自动还原。
-  - **多模态与产物**：透传 `image`、`audio`、`file` 资源；`agy` 生成的图片自动保存到 `artifacts/` 并以 `file://` 链接展示。
-  - **全部 123 个 `agy` 斜杠命令/技能**原生透传，并内置 0ms 本地控制指令：
-    - `/agy-status`：查看当前模型、思考深度、执行模式、守护进程状态、已挂载目录与可用命令数
-    - `/agy-mode <default|accept-edits|auto|plan>`：切换当前会话 `agy` 执行模式
-    - `/agy-commands [关键词]`：检索全部可用 `agy` 命令与技能
-    - `/agy-add-dir <目录路径>`：挂载并持久化多目录工作区（`additionalDirectories`）
+---
 
-## 快速安装
+## 60 秒快速安装
 
-前置条件：Node.js ≥ 20、已安装并登录 `agy` CLI、MiniMax Code。
+**前置条件**：Node.js ≥ 20、已安装并登录 `agy` CLI、MiniMax Code。
 
 ```bash
 git clone https://github.com/PeterNiu7403/mcode-agy-bridge.git
 cd mcode-agy-bridge
-chmod +x scripts/install.sh scripts/uninstall.sh
 ./scripts/install.sh
 ```
 
 安装脚本会自动完成：
-1. 复制桥接服务到 `~/.local/share/mcode-agy-bridge`；
-2. 安装 UI 插件到 `~/.minimax/plugins/agy-activity-ui`；
-3. 备份并合并 `mcpServers.agy` 到 `~/.minimax/mcp.json`；
-4. 注册并启动后台服务（macOS `LaunchAgent` / Linux `systemd --user`）。
+1. 复制零依赖桥接服务（`src/*.mjs`）到 `~/.local/share/mcode-agy-bridge`；
+2. 安装官方 UI 插件到 `~/.minimax/plugins/agy-activity-ui`；
+3. 自动备份并无损合并 `mcpServers.agy` 到 `~/.minimax/mcp.json`；
+4. 注册并启动后台常驻服务（macOS `LaunchAgent` / Linux `systemd --user`）。
 
-随后将 [`templates/minimax-config.snippet.yaml`](./templates/minimax-config.snippet.yaml) 中的 `agy:` 片段添加到 `~/.minimax/config.yaml` 的 `custom_provider:` 下，重启 MiniMax Code 后验证：
+随后将 [`templates/minimax-config.snippet.yaml`](./templates/minimax-config.snippet.yaml) 中的 `agy:` 配置块添加到 `~/.minimax/config.yaml` 的 `custom_provider:` 下，重启 MiniMax Code 并验证：
 
 ```bash
 curl -sS http://127.0.0.1:18765/health
 ```
+
+```json
+{
+  "ok": true,
+  "service": "mcode-agy-bridge",
+  "version": "1.3.0",
+  "sharedDaemon": true,
+  "sharedDaemonWarm": true,
+  "availableCommands": 123,
+  "mcpTools": 7
+}
+```
+
+---
+
+## `agy` CLI 全功能支持
+
+- **全量模型与思考深度**：支持 `gemini-4-neon`、`gemini-4-carbon`、`gemini-helium`、`gemini-4-hydrogen`、`gemini-pro-orchestrator*`、`claude-opus-5-5`、`claude-sonnet-5-5`（共 8 个基础模型 × 23 种组合），会话内热切模型保留历史上下文。
+- **Plan Mode 自动联动**：在 MiniMax Code 中开启 Plan Mode 时自动检测 `ExitPlanMode` 工具，同步将 `agy` 切入 `plan` 模式，退出后自动还原。
+- **多模态与非文本产物**：支持透传 `image`、`audio`、`file` 资源；`agy` 生成的图片自动保存至 `artifacts/` 并以 `![Antigravity Image](file://…)` 渲染。
+- **全部 123 个 `agy` 斜杠命令/技能**原生透传，并内置 0ms 本地控制指令：
+
+| 对话指令 | 功能 |
+| --- | --- |
+| `/agy-status` | 查看当前模型、思考深度、执行模式、守护进程状态、已挂载目录与可用命令数 |
+| `/agy-mode <default\|accept-edits\|auto\|plan>` | 切换当前会话的 `agy` 执行模式 |
+| `/agy-commands [关键词]` | 检索全部 123 个可用 `agy` 命令与技能 |
+| `/agy-add-dir <目录路径>` | 为当前会话挂载并持久化额外工作目录（`additionalDirectories`） |
+
+---
 
 ## 常用环境变量
 
@@ -76,24 +126,23 @@ curl -sS http://127.0.0.1:18765/health
 | `AGY_BRIDGE_API_KEY` | `agy-local-bridge` | `/v1/*` 与 `/mcp` 鉴权密钥 |
 | `AGY_BRIDGE_SHARED_ACP` | `1` | 共享预热常驻 `agy acp` 进程（`0` 回退单会话独立进程） |
 | `AGY_BRIDGE_TOOL_MIRROR` | `1` | 启用 `/mcp` 实时工具镜像（`0` 回退单 leg 模式） |
-| `AGY_BRIDGE_AUX_FAST` | `1` | 辅助请求（如标题生成）走快速模型 `low` 思考深度 |
-| `AGY_BRIDGE_AUX_MODEL` | `gemini-4-carbon` | 辅助请求使用的快速模型 |
-| `AGY_BRIDGE_THINKING_SUMMARY_AS_TEXT` | `1` | 工具调用前自动展示精炼思考摘要 |
+| `AGY_BRIDGE_AUX_FAST` | `1` | 标题生成等辅助调用路由至快速模型 `low` 深度 |
+| `AGY_BRIDGE_AUX_MODEL` | `gemini-4-carbon` | 辅助调用使用的快速模型 |
+| `AGY_BRIDGE_THINKING_SUMMARY_AS_TEXT` | `1` | 工具调用前自动展示精炼引用思考摘要（`> …`） |
 | `AGY_BRIDGE_PERMISSION_POLICY` | `allow_once` | ACP 权限自动应答策略（`allow_once` / `allow_always` / `reject_once` / `reject_always`） |
 
-## 校验与测试
+---
+
+## 校验与卸载
 
 ```bash
 npm run check
 npm test
-```
-
-## 卸载
-
-```bash
 ./scripts/uninstall.sh
 ```
 
+---
+
 ## 开源协议
 
-[MIT License](./LICENSE) © 2026 PeterNiu7403
+[MIT License](./LICENSE) © 2026 [PeterNiu7403](https://github.com/PeterNiu7403) — 如果它帮你把 MiniMax Code + Antigravity 的体验拉满，欢迎点个 ⭐ Star！
