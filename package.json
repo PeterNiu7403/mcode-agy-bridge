@@ -1,0 +1,30 @@
+{
+  "name": "mcode-agy-bridge",
+  "version": "1.3.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Local OpenAI-compatible + MCP tool-mirror bridge and MiniMax Code UI extension plugin for Google Antigravity CLI (agy acp).",
+  "main": "src/bridge.mjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/bridge.mjs",
+    "check": "node --check src/acp-client.mjs && node --check src/tool-relay.mjs && node --check src/bridge.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "minimax-code",
+    "antigravity",
+    "agy",
+    "acp",
+    "agent-client-protocol",
+    "mcp",
+    "openai-bridge",
+    "minimax-plugin"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PeterNiu7403/mcode-agy-bridge.git"
+  }
+}

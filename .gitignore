@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+logs/
+artifacts/
+aux-cwd/
+state.json
+*.bak*
+*.log

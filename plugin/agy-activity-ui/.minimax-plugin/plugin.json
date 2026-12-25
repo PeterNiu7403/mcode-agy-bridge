@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "agy-activity-ui",
+  "displayName": "Antigravity Activity UI",
+  "version": "1.1.2",
+  "description": "将 Antigravity (agy) 本地桥接的工具调用、执行细节、Diff 统计与分组汇总以接近原生中文样式实时呈现在 MiniMax Code 对话流中。",
+  "author": "mcode-agy-bridge",
+  "icon": "icon.png",
+  "category": "Code",
+  "exampleQueries": [],
+  "apps": [],
+  "mcpServers": [],
+  "skills": [],
+  "hooks": [
+    "hooks/hooks.json"
+  ]
+}

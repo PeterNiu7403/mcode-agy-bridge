@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>AGY_BIN</key>
+		<string>__AGY_BIN__</string>
+		<key>AGY_BRIDGE_PORT</key>
+		<string>__PORT__</string>
+		<key>AGY_BRIDGE_API_KEY</key>
+		<string>__API_KEY__</string>
+		<key>HOME</key>
+		<string>__HOME__</string>
+		<key>PATH</key>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>com.mcode-agy-bridge</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__NODE_BIN__</string>
+		<string>__INSTALL_DIR__/bridge.mjs</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>__INSTALL_DIR__/logs/launchd.err.log</string>
+	<key>StandardOutPath</key>
+	<string>__INSTALL_DIR__/logs/launchd.out.log</string>
+	<key>WorkingDirectory</key>
+	<string>__INSTALL_DIR__</string>
+</dict>
+</plist>
